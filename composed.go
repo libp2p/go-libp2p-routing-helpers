@@ -2,6 +2,7 @@ package routinghelpers
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/ipfs/go-cid"
 	ci "github.com/libp2p/go-libp2p/core/crypto"
@@ -119,7 +120,8 @@ func (cr *Compose) Bootstrap(ctx context.Context) (err error) {
 	// Deduplicate. Technically, calling bootstrap multiple times shouldn't
 	// be an issue but using the same router for multiple fields of Compose
 	// is common.
-	routers := make(map[Bootstrap]struct{}, 3)
+	comparable := make(map[Bootstrap]struct{}, 3)
+	var routers []Bootstrap
 	for _, value := range [...]interface{}{
 		cr.ValueStore,
 		cr.ContentRouting,
@@ -129,12 +131,18 @@ func (cr *Compose) Bootstrap(ctx context.Context) (err error) {
 		case nil:
 		case Null:
 		case Bootstrap:
-			routers[b] = struct{}{}
+			if reflect.TypeOf(b).Comparable() {
+				if _, seen := comparable[b]; seen {
+					continue
+				}
+				comparable[b] = struct{}{}
+			}
+			routers = append(routers, b)
 		}
 	}
 
 	var errs error
-	for b := range routers {
+	for _, b := range routers {
 		if err := b.Bootstrap(ctx); err != nil {
 			errs = multierr.Append(errs, err)
 		}
