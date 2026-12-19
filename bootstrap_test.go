@@ -156,3 +156,31 @@ func TestBootstrapErr(t *testing.T) {
 		}
 	}
 }
+
+func TestComposeBootstrapUnhashableRouters(t *testing.T) {
+	t.Parallel()
+
+	pings := make([]bool, 3)
+	c := &Compose{
+		ValueStore: Tiered{
+			Routers: []routing.Routing{
+				&bootstrapRouter{bs: func() error { pings[0] = true; return nil }},
+			},
+		},
+		ContentRouting: Parallel{
+			Routers: []routing.Routing{
+				&bootstrapRouter{bs: func() error { pings[1] = true; return nil }},
+			},
+		},
+		PeerRouting: &bootstrapRouter{bs: func() error { pings[2] = true; return nil }},
+	}
+
+	if err := c.Bootstrap(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range pings {
+		if !p {
+			t.Errorf("ping %d not seen", i)
+		}
+	}
+}
